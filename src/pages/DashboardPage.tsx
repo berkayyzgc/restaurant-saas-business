@@ -38,8 +38,22 @@ type ServiceRequest = {
   }
 }
 
+type DashboardSummary = {
+  todayRevenue: number
+  activeOrders: number
+  occupiedTables: number
+  preparingOrders: number
+}
+
 const API_URL = 'http://localhost:3000'
 const SOCKET_URL = 'http://localhost:3000'
+
+const INITIAL_SUMMARY: DashboardSummary = {
+  todayRevenue: 0,
+  activeOrders: 0,
+  occupiedTables: 0,
+  preparingOrders: 0,
+}
 
 export default function DashboardPage() {
   const [serviceRequests, setServiceRequests] =
@@ -47,6 +61,9 @@ export default function DashboardPage() {
 
   const [tables, setTables] =
     useState<RestaurantTable[]>([])
+
+  const [summary, setSummary] =
+    useState<DashboardSummary>(INITIAL_SUMMARY)
 
   const [isLoadingRequests, setIsLoadingRequests] =
     useState(true)
@@ -103,10 +120,40 @@ export default function DashboardPage() {
     }
   }, [])
 
+  const loadDashboardSummary =
+    useCallback(async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/dashboard/summary`,
+        )
+
+        if (!response.ok) {
+          throw new Error(
+            'Dashboard özeti yüklenemedi.',
+          )
+        }
+
+        const data =
+          (await response.json()) as DashboardSummary
+
+        setSummary(data)
+      } catch (error) {
+        console.error(
+          'Dashboard özeti alınamadı:',
+          error,
+        )
+      }
+    }, [])
+
   useEffect(() => {
     void loadServiceRequests()
     void loadTables()
-  }, [loadServiceRequests, loadTables])
+    void loadDashboardSummary()
+  }, [
+    loadServiceRequests,
+    loadTables,
+    loadDashboardSummary,
+  ])
 
   useEffect(() => {
     const socket = io(SOCKET_URL)
@@ -159,18 +206,22 @@ export default function DashboardPage() {
     socket.on('connect', () => {
       void loadServiceRequests()
       void loadTables()
+      void loadDashboardSummary()
     })
 
     socket.on('new-order', () => {
       void loadTables()
+      void loadDashboardSummary()
     })
 
     socket.on('order-updated', () => {
       void loadTables()
+      void loadDashboardSummary()
     })
 
     socket.on('payment-completed', () => {
       void loadTables()
+      void loadDashboardSummary()
     })
 
     return () => {
@@ -182,7 +233,11 @@ export default function DashboardPage() {
       socket.off('payment-completed')
       socket.disconnect()
     }
-  }, [loadServiceRequests, loadTables])
+  }, [
+    loadServiceRequests,
+    loadTables,
+    loadDashboardSummary,
+  ])
 
   const availableTableCount = useMemo(
     () =>
@@ -209,6 +264,17 @@ export default function DashboardPage() {
           request.type === 'REQUEST_BILL',
       ).length,
     [serviceRequests],
+  )
+
+  const formattedRevenue = useMemo(
+    () =>
+      new Intl.NumberFormat('tr-TR', {
+        style: 'currency',
+        currency: 'TRY',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(summary.todayRevenue),
+    [summary.todayRevenue],
   )
 
   async function completeServiceRequest(
@@ -311,8 +377,12 @@ export default function DashboardPage() {
 
           <div>
             <span>Bugünkü Ciro</span>
-            <strong>₺0,00</strong>
-            <small>Henüz satış yok</small>
+
+            <strong>{formattedRevenue}</strong>
+
+            <small>
+              Tamamlanan ödemelerin toplamı
+            </small>
           </div>
         </article>
 
@@ -321,7 +391,11 @@ export default function DashboardPage() {
 
           <div>
             <span>Aktif Sipariş</span>
-            <strong>0</strong>
+
+            <strong>
+              {summary.activeOrders}
+            </strong>
+
             <small>Devam eden sipariş</small>
           </div>
         </article>
@@ -331,8 +405,12 @@ export default function DashboardPage() {
 
           <div>
             <span>Dolu Masa</span>
-            <strong>{occupiedTableCount}</strong>
-            <small>Toplam masa durumu</small>
+
+            <strong>
+              {summary.occupiedTables}
+            </strong>
+
+            <small>Aktif masa oturumu</small>
           </div>
         </article>
 
@@ -341,10 +419,26 @@ export default function DashboardPage() {
 
           <div>
             <span>Servis Talebi</span>
+
             <strong>
               {serviceRequests.length}
             </strong>
+
             <small>Bekleyen talepler</small>
+          </div>
+        </article>
+
+        <article className="stat-card">
+          <div className="stat-icon">👨‍🍳</div>
+
+          <div>
+            <span>Mutfakta</span>
+
+            <strong>
+              {summary.preparingOrders}
+            </strong>
+
+            <small>Hazırlanan sipariş</small>
           </div>
         </article>
       </section>
@@ -503,6 +597,7 @@ export default function DashboardPage() {
           <div className="table-summary">
             <div>
               <span>Müsait</span>
+
               <strong>
                 {availableTableCount}
               </strong>
@@ -510,6 +605,7 @@ export default function DashboardPage() {
 
             <div>
               <span>Dolu</span>
+
               <strong>
                 {occupiedTableCount}
               </strong>
@@ -517,6 +613,7 @@ export default function DashboardPage() {
 
             <div>
               <span>Hesap Bekliyor</span>
+
               <strong>
                 {billRequestCount}
               </strong>
