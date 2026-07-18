@@ -487,20 +487,28 @@ export default function DashboardLayout() {
           </NavLink>
 
           <NavLink
-            to="/reports"
-            className={getNavClassName}
-          >
-            <span>📈</span>
-            Raporlar
-          </NavLink>
+  to="/reports"
+  className={getNavClassName}
+>
+  <span>📈</span>
+  Raporlar
+</NavLink>
 
-          <NavLink
-            to="/settings"
-            className={getNavClassName}
-          >
-            <span>⚙️</span>
-            Ayarlar
-          </NavLink>
+<NavLink
+  to="/ai-assistant"
+  className={getNavClassName}
+>
+  <span>✨</span>
+  AI Asistan
+</NavLink>
+
+<NavLink
+  to="/settings"
+  className={getNavClassName}
+>
+  <span>⚙️</span>
+  Ayarlar
+</NavLink>
         </nav>
 
         <div className="sidebar-footer">
