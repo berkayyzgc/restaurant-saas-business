@@ -7,6 +7,11 @@ import {
 import { io } from 'socket.io-client'
 import { getTables } from '../services/table.service'
 import type { RestaurantTable } from '../types/table'
+import {
+  getWeatherByCity,
+  type WeatherDetails,
+} from '../services/weather.service'
+import { getRestaurantById } from '../services/restaurant.service'
 
 type ServiceRequestType =
   | 'CALL_WAITER'
@@ -73,6 +78,14 @@ export default function DashboardPage() {
 
   const [completingRequestId, setCompletingRequestId] =
     useState<number | null>(null)
+    const [weather, setWeather] =
+  useState<WeatherDetails | null>(null)
+
+const [isWeatherLoading, setIsWeatherLoading] =
+  useState(false)
+
+const [weatherError, setWeatherError] =
+  useState<string | null>(null)
 
   const loadServiceRequests = useCallback(async () => {
     try {
@@ -154,9 +167,49 @@ export default function DashboardPage() {
     loadTables,
     loadDashboardSummary,
   ])
+  useEffect(() => {
+  async function loadWeather() {
+    try {
+      setIsWeatherLoading(true)
+      setWeatherError(null)
+
+      const restaurant = await getRestaurantById(4)
+
+      const data = await getWeatherByCity(
+        restaurant.city,
+      )
+
+      setWeather(data)
+    } catch (error) {
+      console.error('Hava durumu hatası:', error)
+
+      setWeatherError(
+        error instanceof Error
+          ? error.message
+          : 'Hava durumu alınamadı.',
+      )
+    } finally {
+      setIsWeatherLoading(false)
+    }
+  }
+
+  // Sayfa açılınca ilk yükleme
+  void loadWeather()
+
+  // Her 5 dakikada bir güncelle
+  const weatherInterval = window.setInterval(() => {
+    void loadWeather()
+  }, 5 * 60 * 1000)
+
+  // Sayfadan çıkınca interval'i temizle
+  return () => {
+    window.clearInterval(weatherInterval)
+  }
+}, [])
 
   useEffect(() => {
     const socket = io(SOCKET_URL)
+   
 
     socket.on(
       'service-request-created',
@@ -370,6 +423,75 @@ export default function DashboardPage() {
           + Yeni Sipariş
         </button>
       </header>
+
+      <section className="weather-business-card">
+  {isWeatherLoading && (
+    <div className="weather-business-loading">
+      Hava durumu yükleniyor...
+    </div>
+  )}
+
+  {!isWeatherLoading && weatherError && (
+    <div className="weather-business-error">
+      ⚠️ {weatherError}
+    </div>
+  )}
+
+  {!isWeatherLoading && !weatherError && weather && (
+    <>
+      <div className="weather-business-main">
+        <div className="weather-business-icon">
+          {weather.icon}
+        </div>
+
+        <div>
+          <p className="eyebrow">GÜNCEL HAVA DURUMU</p>
+          <h3>{weather.city}</h3>
+          <strong>{Math.round(weather.temperature)}°C</strong>
+          <span>{weather.description}</span>
+        </div>
+      </div>
+
+      <div className="weather-business-details">
+        <div>
+          <span>Hissedilen</span>
+          <strong>
+            {Math.round(weather.apparentTemperature)}°C
+          </strong>
+        </div>
+
+        <div>
+          <span>Nem</span>
+          <strong>{weather.humidity}%</strong>
+        </div>
+
+        <div>
+          <span>Yağış</span>
+          <strong>{weather.precipitation} mm</strong>
+        </div>
+
+        <div>
+          <span>Rüzgar</span>
+          <strong>{weather.windSpeed} km/sa</strong>
+        </div>
+      </div>
+
+      <div className="weather-business-advice">
+        <strong>İşletme önerisi</strong>
+
+        <p>
+          {weather.temperature >= 28
+            ? 'Bugün sıcak bir gün. Soğuk içecekleri ve ferah ürünleri öne çıkarabilirsin.'
+            : weather.precipitation > 0
+              ? 'Yağışlı hava bekleniyor. Sıcak içecekleri ve kapalı alan hizmetini öne çıkarabilirsin.'
+              : weather.temperature <= 12
+                ? 'Bugün hava serin. Sıcak içecekler ve sıcak yemekler daha fazla ilgi görebilir.'
+                : 'Hava koşulları dengeli. Günlük menünü normal şekilde öne çıkarabilirsin.'}
+        </p>
+      </div>
+    </>
+  )}
+</section>
 
       <section className="stats-grid">
         <article className="stat-card">
