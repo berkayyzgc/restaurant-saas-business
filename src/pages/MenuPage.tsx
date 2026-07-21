@@ -93,12 +93,11 @@ export default function MenuPage() {
 
     try {
       await createMenuItem({
-        name: trimmedName,
-        price,
-        description,
-        categoryId,
-        restaurantId: 4,
-      })
+  name: trimmedName,
+  price,
+  description,
+  categoryId,
+})
 
       await loadMenu()
     } catch (requestError) {

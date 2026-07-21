@@ -151,7 +151,7 @@ const handleCreateTable = async () => {
   }
 
   try {
-    await createTable(trimmedName, 4)
+    await createTable(trimmedName)
     await loadTables(false)
   } catch (error) {
     console.error('Masa oluşturulamadı:', error)
