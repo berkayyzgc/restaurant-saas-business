@@ -7,7 +7,10 @@ import { QRCodeCanvas } from 'qrcode.react'
 import { io } from 'socket.io-client'
 import {
   closeTableSession,
+  createTable,
+  deleteTable,
   getTables,
+  updateTableName,
 } from '../services/table.service'
 import { takePaymentAndCloseSession } from '../services/payment.service'
 import type { PaymentMethod } from '../services/payment.service'
@@ -95,6 +98,96 @@ export default function TablesPage() {
       window.print()
     }, 100)
   }
+  
+  const handleRenameTable = async (
+  table: RestaurantTable,
+) => {
+  const newName = window.prompt(
+    'Yeni masa adını yaz:',
+    table.name,
+  )
+
+  if (newName === null) {
+    return
+  }
+
+
+  const trimmedName = newName.trim()
+
+  if (!trimmedName) {
+    alert('Masa adı boş bırakılamaz.')
+    return
+  }
+
+  try {
+    await updateTableName(table.id, trimmedName)
+    await loadTables(false)
+  } catch (error) {
+    console.error('Masa adı değiştirilemedi:', error)
+
+    alert(
+      error instanceof Error
+        ? error.message
+        : 'Masa adı değiştirilemedi.',
+    )
+  }
+}
+
+const handleCreateTable = async () => {
+  const tableName = window.prompt(
+    'Yeni masa adını yaz:',
+    `Masa ${tables.length + 1}`,
+  )
+
+  if (tableName === null) {
+    return
+  }
+
+  const trimmedName = tableName.trim()
+
+  if (!trimmedName) {
+    alert('Masa adı boş bırakılamaz.')
+    return
+  }
+
+  try {
+    await createTable(trimmedName, 4)
+    await loadTables(false)
+  } catch (error) {
+    console.error('Masa oluşturulamadı:', error)
+
+    alert(
+      error instanceof Error
+        ? error.message
+        : 'Masa oluşturulamadı.',
+    )
+  }
+}
+
+const handleDeleteTable = async (
+  table: RestaurantTable,
+) => {
+  const confirmed = window.confirm(
+    `${table.name} silinsin mi? Bu işlem geri alınamaz.`,
+  )
+
+  if (!confirmed) {
+    return
+  }
+
+  try {
+    await deleteTable(table.id)
+    await loadTables(false)
+  } catch (error) {
+    console.error('Masa silinemedi:', error)
+
+    alert(
+      error instanceof Error
+        ? error.message
+        : 'Masa silinemedi.',
+    )
+  }
+}
 
   const hasUnpaidOrders = (table: RestaurantTable) => {
     return (
@@ -232,9 +325,25 @@ export default function TablesPage() {
           </p>
         </div>
 
-        <div className="table-count-badge">
-          Toplam {tables.length} masa
-        </div>
+        <div
+  style={{
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+  }}
+>
+  <button
+    type="button"
+    className="primary-button"
+    onClick={handleCreateTable}
+  >
+    ➕ Masa Ekle
+  </button>
+
+  <div className="table-count-badge">
+    Toplam {tables.length} masa
+  </div>
+</div>
       </div>
 
       {isLoading && (
@@ -303,6 +412,22 @@ export default function TablesPage() {
                   {table.name ||
                     `Masa ${table.id}`}
                 </h3>
+
+                <button
+  type="button"
+  className="secondary-button"
+  onClick={() => handleRenameTable(table)}
+>
+  ✏️ Adı Değiştir
+</button>
+
+<button
+  type="button"
+  className="secondary-button"
+  onClick={() => handleDeleteTable(table)}
+>
+  🗑️ Sil
+</button>
 
                 <div className="table-details">
                   <div>
