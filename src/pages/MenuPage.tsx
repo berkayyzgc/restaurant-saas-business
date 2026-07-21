@@ -222,7 +222,9 @@ export default function MenuPage() {
             gap: '16px',
           }}
         >
-          {items.map((item) => (
+          {items
+  .filter((item) => item.isAvailable)
+  .map((item) => (
             <div
               key={item.id}
               className="panel-card page-panel"

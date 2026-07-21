@@ -6,6 +6,7 @@ import {
 import {
   NavLink,
   Outlet,
+  useNavigate,
 } from 'react-router-dom'
 import { io } from 'socket.io-client'
 
@@ -119,6 +120,7 @@ function getNotificationIcon(
 }
 
 export default function DashboardLayout() {
+    const navigate = useNavigate()
   const [notifications, setNotifications] =
     useState<DashboardNotification[]>(
       getStoredNotifications,
@@ -440,6 +442,27 @@ export default function DashboardLayout() {
     )
   }
 
+  function handleLogout() {
+    const confirmed = window.confirm(
+      'Çıkış yapmak istediğinize emin misiniz?',
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    localStorage.removeItem('accessToken')
+    localStorage.removeItem('restaurant_access_token')
+    localStorage.removeItem('restaurant_user')
+    localStorage.removeItem('restaurant_details')
+    localStorage.removeItem('user')
+    localStorage.removeItem('restaurant')
+
+    navigate('/login', {
+      replace: true,
+    })
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -518,7 +541,27 @@ export default function DashboardLayout() {
 
           <div>
             <strong>Merkez Restoran</strong>
-            <span>Yönetici</span>
+                   <div className="sidebar-footer">
+          <div className="sidebar-user-info">
+            <div className="restaurant-avatar">
+              M
+            </div>
+
+            <div className="sidebar-user-details">
+              <strong>Merkez Restoran</strong>
+              <span>Yönetici</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="logout-button"
+            onClick={handleLogout}
+          >
+            <span>🚪</span>
+            Çıkış Yap
+          </button>
+        </div>
           </div>
         </div>
       </aside>
