@@ -80,8 +80,11 @@ export default function TablesPage() {
 }
   }, [loadTables])
 
-  const getCustomerMenuUrl = (table: RestaurantTable) =>
-    `http://localhost:5173/qr/${table.qrToken}`
+ const CUSTOMER_APP_URL =
+  import.meta.env.VITE_CUSTOMER_APP_URL
+
+const getCustomerMenuUrl = (table: RestaurantTable) =>
+  `${CUSTOMER_APP_URL}/qr/${table.qrToken}`
 
   const openQrModal = (table: RestaurantTable) => {
     setSelectedTable(table)
