@@ -70,12 +70,15 @@ export default function TablesPage() {
     socket.on('new-order', refreshTables)
     socket.on('order-updated', refreshTables)
     socket.on('payment-completed', refreshTables)
+    socket.on('table-updated', refreshTables)
 
     return () => {
   socket.off('connect', refreshTables)
   socket.off('new-order', refreshTables)
   socket.off('order-updated', refreshTables)
+  socket.off('table-updated', refreshTables)
   socket.off('payment-completed', refreshTables)
+  socket.on('table-updated', refreshTables)
   socket.disconnect()
 }
   }, [loadTables])
