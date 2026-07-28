@@ -6,44 +6,87 @@ import {
 } from 'react'
 import { io } from 'socket.io-client'
 
-type TopSellingProduct = {
-  name: string
-  quantity: number
-  revenue: number
-}
 
-type HourlyRevenue = {
+type ReportPeriod =
+  | 'today'
+  | '7d'
+  | '30d'
+  | 'thisMonth'
+  | 'lastMonth'
+  | 'custom'
+
+const REPORT_PERIOD_OPTIONS: Array<{
+  value: ReportPeriod
+  label: string
+}> = [
+  {
+    value: 'today',
+    label: 'Bugün',
+  },
+  {
+    value: '7d',
+    label: 'Son 7 Gün',
+  },
+  {
+    value: '30d',
+    label: 'Son 30 Gün',
+  },
+  {
+    value: 'thisMonth',
+    label: 'Bu Ay',
+  },
+  {
+    value: 'lastMonth',
+    label: 'Geçen Ay',
+  },
+  {
+    value: 'custom',
+    label: 'Özel Tarih',
+  },
+]
+
+
+type RevenueChartItem = {
   hour: string
+  date?: string
   revenue: number
 }
 
-type PaymentMethodReport = {
-  method: string
-  count: number
-  amount: number
-  percentage: number
-}
-
-type DashboardReports = {
-  todayRevenue: number
-  last7DaysRevenue: number
+type ReportsData = {
+ period: ReportPeriod
+  startDate: string
+  endDate: string
+  totalRevenue: number
   completedPayments: number
-  averageOrderValue: number
-  topSellingProducts: TopSellingProduct[]
-  hourlyRevenue: HourlyRevenue[]
-  paymentMethods: PaymentMethodReport[]
+  averagePaymentValue: number
+  topSellingProducts: Array<{
+    name: string
+    quantity: number
+    revenue: number
+  }>
+  revenueChart: RevenueChartItem[]
+  paymentMethods: Array<{
+    method: string
+    count: number
+    amount: number
+    percentage: number
+  }>
 }
 
-const API_URL = 'http://localhost:3000'
-const SOCKET_URL = 'http://localhost:3000'
+const API_URL = import.meta.env.VITE_API_URL
+const SOCKET_URL =
+  import.meta.env.VITE_SOCKET_URL ??
+  import.meta.env.VITE_API_URL
 
-const INITIAL_REPORTS: DashboardReports = {
-  todayRevenue: 0,
-  last7DaysRevenue: 0,
+const INITIAL_REPORTS: ReportsData = {
+  period: 'today',
+  startDate: '',
+  endDate: '',
+  totalRevenue: 0,
   completedPayments: 0,
-  averageOrderValue: 0,
+  averagePaymentValue: 0,
   topSellingProducts: [],
-  hourlyRevenue: [],
+  revenueChart: [],
   paymentMethods: [],
 }
 
@@ -82,9 +125,19 @@ function getPaymentMethodIcon(method: string) {
   }
 }
 
+function getReportPeriodLabel(
+  period: ReportPeriod,
+) {
+  const option = REPORT_PERIOD_OPTIONS.find(
+    (item) => item.value === period,
+  )
+
+  return option?.label ?? 'Bugün'
+}
+
 export default function ReportsPage() {
   const [reports, setReports] =
-    useState<DashboardReports>(INITIAL_REPORTS)
+    useState<ReportsData>(INITIAL_REPORTS)
 
   const [isLoading, setIsLoading] =
     useState(true)
@@ -92,39 +145,142 @@ export default function ReportsPage() {
   const [errorMessage, setErrorMessage] =
     useState('')
 
-  const loadReports = useCallback(async () => {
-    try {
-      setErrorMessage('')
+    const [selectedPeriod, setSelectedPeriod] =
+  useState<ReportPeriod>('today')
 
-      const response = await fetch(
-        `${API_URL}/dashboard/reports`,
-      )
+const [customStartDate, setCustomStartDate] =
+  useState('')
 
-      if (!response.ok) {
-        throw new Error(
-          'Rapor verileri yüklenemedi.',
-        )
-      }
+const [customEndDate, setCustomEndDate] =
+  useState('')
 
-      const data =
-        (await response.json()) as DashboardReports
+  const [
+  appliedCustomStartDate,
+  setAppliedCustomStartDate,
+] = useState('')
 
-      setReports(data)
-    } catch (error) {
-      console.error(
-        'Raporlar alınamadı:',
-        error,
-      )
+const [
+  appliedCustomEndDate,
+  setAppliedCustomEndDate,
+] = useState('')
 
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Rapor verileri yüklenemedi.',
-      )
-    } finally {
-      setIsLoading(false)
+  const displayedPeriod = reports.period
+
+const selectedPeriodLabel =
+  getReportPeriodLabel(displayedPeriod)
+
+const revenueChartTitle =
+  displayedPeriod === 'today'
+    ? 'Saatlik Ciro'
+    : 'Günlük Ciro'
+
+const revenueChartEmptyTitle =
+  displayedPeriod === 'today'
+    ? 'Saatlik satış verisi yok'
+    : 'Günlük satış verisi yok'
+
+const revenueChartEmptyDescription =
+  displayedPeriod === 'today'
+    ? 'Bugün ödeme alındığında grafik burada oluşacak.'
+    : 'Seçilen dönemde ödeme alındığında grafik burada oluşacak.'
+
+    const applyCustomDateRange = () => {
+  if (
+    !customStartDate ||
+    !customEndDate ||
+    customStartDate > customEndDate
+  ) {
+    return
+  }
+
+  setAppliedCustomStartDate(
+    customStartDate,
+  )
+
+  setAppliedCustomEndDate(
+    customEndDate,
+  )
+}
+
+ const loadReports = useCallback(async () => {
+  if (
+  selectedPeriod === 'custom' &&
+  (
+    !appliedCustomStartDate ||
+    !appliedCustomEndDate
+  )
+) {
+    setIsLoading(false)
+    setErrorMessage('')
+    return
+  }
+
+  try {
+    setIsLoading(true)
+    setErrorMessage('')
+
+    const searchParams = new URLSearchParams({
+      period: selectedPeriod,
+    })
+
+    if (selectedPeriod === 'custom') {
+      searchParams.set(
+  'startDate',
+  appliedCustomStartDate,
+)
+
+searchParams.set(
+  'endDate',
+  appliedCustomEndDate,
+)
     }
-  }, [])
+
+    const response = await fetch(
+      `${API_URL}/dashboard/reports?${searchParams.toString()}`,
+    )
+
+    if (!response.ok) {
+      throw new Error(
+        'Rapor verileri yüklenemedi.',
+      )
+    }
+
+    const data =
+      (await response.json()) as ReportsData
+
+     
+    setReports(data)
+  } catch (error) {
+    console.error(
+      'Raporlar alınamadı:',
+      error,
+    )
+
+    setErrorMessage(
+      error instanceof Error
+        ? error.message
+        : 'Rapor verileri yüklenemedi.',
+    )
+  } finally {
+    setIsLoading(false)
+  }
+}, [
+  selectedPeriod,
+  appliedCustomStartDate,
+  appliedCustomEndDate,
+])
+
+const handlePeriodChange = (
+  period: ReportPeriod,
+) => {
+  setSelectedPeriod(period)
+  setErrorMessage('')
+
+  if (period === 'custom') {
+    setAppliedCustomStartDate('')
+    setAppliedCustomEndDate('')
+  }
+}
 
   useEffect(() => {
     void loadReports()
@@ -160,10 +316,10 @@ export default function ReportsPage() {
 
   const visibleHourlyRevenue = useMemo(
     () =>
-      reports.hourlyRevenue.filter(
+     reports.revenueChart.filter(
         (item) => item.revenue > 0,
       ),
-    [reports.hourlyRevenue],
+    [reports.revenueChart],
   )
 
   const maximumHourlyRevenue = useMemo(
@@ -265,6 +421,86 @@ export default function ReportsPage() {
           </p>
         </div>
 
+       <div className="reports-filter-card">
+  <div className="reports-filter-field">
+    <label htmlFor="report-period">
+      Rapor Dönemi
+    </label>
+
+    <select
+      id="report-period"
+      value={selectedPeriod}
+      onChange={(event) =>
+        handlePeriodChange(
+          event.target.value as ReportPeriod,
+        )
+      }
+    >
+      {REPORT_PERIOD_OPTIONS.map((option) => (
+        <option
+          key={option.value}
+          value={option.value}
+        >
+          {option.label}
+        </option>
+      ))}
+    </select>
+  </div>
+
+  {selectedPeriod === 'custom' && (
+    <>
+      <div className="reports-filter-field">
+        <label htmlFor="report-start-date">
+          Başlangıç Tarihi
+        </label>
+
+        <input
+          id="report-start-date"
+          type="date"
+          value={customStartDate}
+          max={customEndDate || undefined}
+          onChange={(event) =>
+            setCustomStartDate(
+              event.target.value,
+            )
+          }
+        />
+      </div>
+
+      <div className="reports-filter-field">
+        <label htmlFor="report-end-date">
+          Bitiş Tarihi
+        </label>
+
+        <input
+          id="report-end-date"
+          type="date"
+          value={customEndDate}
+          min={customStartDate || undefined}
+          onChange={(event) =>
+            setCustomEndDate(
+              event.target.value,
+            )
+          }
+        />
+      </div>
+
+      <button
+        type="button"
+        className="primary-button reports-apply-button"
+        disabled={
+          !customStartDate ||
+          !customEndDate ||
+          customStartDate > customEndDate
+        }
+        onClick={applyCustomDateRange}
+      >
+        Raporu Uygula
+      </button>
+    </>
+  )}
+</div>
+
         <button
           type="button"
           className="secondary-button"
@@ -277,41 +513,21 @@ export default function ReportsPage() {
       <div className="reports-summary-grid">
         <article className="report-summary-card">
           <div className="report-summary-icon">
-            💰
-          </div>
-
-          <div>
-            <span>Bugünkü Ciro</span>
-
-            <strong>
-              {formatCurrency(
-                reports.todayRevenue,
-              )}
-            </strong>
-
-            <small>
-              Bugün tamamlanan satışlar
-            </small>
-          </div>
-        </article>
-
-        <article className="report-summary-card">
-          <div className="report-summary-icon">
             📅
           </div>
 
           <div>
-            <span>Son 7 Gün Cirosu</span>
+            <span>Seçilen Dönem Cirosu</span>
 
             <strong>
               {formatCurrency(
-                reports.last7DaysRevenue,
+               reports.totalRevenue,
               )}
             </strong>
 
             <small>
-              Son yedi günlük toplam
-            </small>
+            Seçilen dönemde elde edilen toplam ciro
+           </small>
           </div>
         </article>
 
@@ -328,7 +544,7 @@ export default function ReportsPage() {
             </strong>
 
             <small>
-              Bugün alınan ödemeler
+            Seçilen dönemde tamamlanan ödemeler
             </small>
           </div>
         </article>
@@ -339,17 +555,17 @@ export default function ReportsPage() {
           </div>
 
           <div>
-            <span>Ortalama Sipariş</span>
+            <span>Ortalama Ödeme</span>
 
             <strong>
               {formatCurrency(
-                reports.averageOrderValue,
+               reports.averagePaymentValue,
               )}
             </strong>
 
             <small>
-              Bugünkü sipariş ortalaması
-            </small>
+            Seçilen dönemdeki ödeme ortalaması
+          </small>
           </div>
         </article>
       </div>
@@ -362,13 +578,13 @@ export default function ReportsPage() {
                 SATIŞ DAĞILIMI
               </p>
 
-              <h3>Saatlik Ciro</h3>
+              <h3>{revenueChartTitle}</h3>
             </div>
-
             <span className="report-period-badge">
-              Bugün
-            </span>
+  {selectedPeriodLabel}
+</span>
           </div>
+          
 
           {visibleHourlyRevenue.length ===
           0 ? (
@@ -376,13 +592,12 @@ export default function ReportsPage() {
               <span>📊</span>
 
               <strong>
-                Saatlik satış verisi yok
-              </strong>
+  {revenueChartEmptyTitle}
+</strong>
 
               <p>
-                Bugün ödeme alındığında grafik
-                burada oluşacak.
-              </p>
+  {revenueChartEmptyDescription}
+</p>
             </div>
           ) : (
             <div className="hourly-chart">
@@ -518,10 +733,9 @@ export default function ReportsPage() {
 
             <h3>En Çok Satan Ürünler</h3>
           </div>
-
           <span className="report-period-badge">
-            Son 7 gün
-          </span>
+  {selectedPeriodLabel}
+</span>
         </div>
 
         {reports.topSellingProducts.length ===
