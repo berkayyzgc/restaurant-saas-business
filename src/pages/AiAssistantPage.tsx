@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { getAccessToken } from '../services/auth.service'
 import type { FormEvent } from 'react'
 
 type ChatMessage = {
@@ -35,6 +36,8 @@ export default function AiAssistantPage() {
 
   async function sendQuestion(value: string) {
     const cleanQuestion = value.trim()
+    
+
 
     if (!cleanQuestion || isReplying) {
       return
@@ -54,14 +57,19 @@ export default function AiAssistantPage() {
     setQuestion('')
     setIsReplying(true)
 
+    
+
     try {
-      const response = await fetch(
+  const accessToken = getAccessToken()
+
+  const response = await fetch(
         `${API_URL}/business-ai/chat`,
         {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
-          },
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${accessToken}`,
+},
           body: JSON.stringify({
             message: cleanQuestion,
             restaurantId: 4,
