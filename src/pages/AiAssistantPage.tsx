@@ -7,6 +7,12 @@ type ChatMessage = {
   content: string
 }
 
+type BusinessAiResponse = {
+  reply: string
+}
+
+const API_URL = import.meta.env.VITE_API_URL
+
 const quickQuestions = [
   'Bugünkü satışlar nasıl?',
   'En çok satan ürün hangisi?',
@@ -27,39 +33,7 @@ export default function AiAssistantPage() {
   const [question, setQuestion] = useState('')
   const [isReplying, setIsReplying] = useState(false)
 
-  function createDemoReply(userQuestion: string) {
-    const normalizedQuestion =
-      userQuestion.toLocaleLowerCase('tr-TR')
-
-    if (normalizedQuestion.includes('satış')) {
-      return 'Şu anda demo modundayım. Backend bağlantısını tamamladıktan sonra günlük ciroyu, sipariş sayısını ve önceki günlerle karşılaştırmayı burada göstereceğim.'
-    }
-
-    if (
-      normalizedQuestion.includes('en çok satan') ||
-      normalizedQuestion.includes('ürün')
-    ) {
-      return 'Gerçek restoran verilerine bağlandığımda en çok ve en az satan ürünleri adet ve ciro bilgileriyle birlikte analiz edeceğim.'
-    }
-
-    if (
-      normalizedQuestion.includes('yoğun') ||
-      normalizedQuestion.includes('saat')
-    ) {
-      return 'Siparişlerin oluşturulma saatlerini analiz ederek restoranın yoğun saatlerini ve personel planlaması önerilerini sunacağım.'
-    }
-
-    if (
-      normalizedQuestion.includes('kampanya') ||
-      normalizedQuestion.includes('öner')
-    ) {
-      return 'Satışı düşük ürünleri, yoğun olmayan saatleri ve müşteri sipariş alışkanlıklarını değerlendirerek uygun kampanya önerileri hazırlayacağım.'
-    }
-
-    return 'Bu soru için gerçek restoran verilerine ihtiyacım var. Bir sonraki aşamada backend ve AI bağlantısını tamamladığımızda verilerinizi analiz ederek ayrıntılı cevap vereceğim.'
-  }
-
-  function sendQuestion(value: string) {
+  async function sendQuestion(value: string) {
     const cleanQuestion = value.trim()
 
     if (!cleanQuestion || isReplying) {
@@ -80,25 +54,69 @@ export default function AiAssistantPage() {
     setQuestion('')
     setIsReplying(true)
 
-    window.setTimeout(() => {
+    try {
+      const response = await fetch(
+        `${API_URL}/business-ai/chat`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            message: cleanQuestion,
+            restaurantId: 4,
+          }),
+        },
+      )
+
+      if (!response.ok) {
+        throw new Error(
+          `AI isteği başarısız oldu: ${response.status}`,
+        )
+      }
+
+      const data =
+        (await response.json()) as BusinessAiResponse
+
       const assistantMessage: ChatMessage = {
         id: Date.now() + 1,
         role: 'assistant',
-        content: createDemoReply(cleanQuestion),
+        content:
+          data.reply ||
+          'Şu anda yanıt oluşturulamadı.',
       }
 
       setMessages((currentMessages) => [
         ...currentMessages,
         assistantMessage,
       ])
+    } catch (error) {
+      console.error(
+        'Business AI request failed:',
+        error,
+      )
 
+      const errorMessage: ChatMessage = {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content:
+          'AI asistanına şu anda ulaşılamıyor. Backend bağlantısını kontrol edip tekrar deneyin.',
+      }
+
+      setMessages((currentMessages) => [
+        ...currentMessages,
+        errorMessage,
+      ])
+    } finally {
       setIsReplying(false)
-    }, 700)
+    }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault()
-    sendQuestion(question)
+    void sendQuestion(question)
   }
 
   return (
@@ -154,15 +172,20 @@ export default function AiAssistantPage() {
                 key={quickQuestion}
                 type="button"
                 disabled={isReplying}
-                onClick={() => sendQuestion(quickQuestion)}
+                onClick={() =>
+                  void sendQuestion(quickQuestion)
+                }
                 style={{
                   padding: '10px 14px',
                   border: '1px solid #dbe3ee',
                   borderRadius: '999px',
                   background: '#ffffff',
-                  cursor: 'pointer',
+                  cursor: isReplying
+                    ? 'not-allowed'
+                    : 'pointer',
                   fontWeight: 700,
                   color: '#334155',
+                  opacity: isReplying ? 0.6 : 1,
                 }}
               >
                 {quickQuestion}
@@ -212,6 +235,7 @@ export default function AiAssistantPage() {
                     boxShadow:
                       '0 6px 18px rgba(15, 23, 42, 0.07)',
                     lineHeight: 1.6,
+                    whiteSpace: 'pre-wrap',
                   }}
                 >
                   {message.role === 'assistant' && (
@@ -240,13 +264,15 @@ export default function AiAssistantPage() {
                 <div
                   style={{
                     padding: '14px 16px',
-                    borderRadius: '18px 18px 18px 4px',
+                    borderRadius:
+                      '18px 18px 18px 4px',
                     background: '#ffffff',
                     boxShadow:
                       '0 6px 18px rgba(15, 23, 42, 0.07)',
                   }}
                 >
-                  🤖 Analiz ediliyor...
+                  🤖 Restoran verileri analiz
+                  ediliyor...
                 </div>
               </div>
             )}
@@ -286,7 +312,9 @@ export default function AiAssistantPage() {
             disabled={!question.trim() || isReplying}
             className="primary-button"
           >
-            {isReplying ? 'Bekleyin...' : 'Gönder ✨'}
+            {isReplying
+              ? 'Analiz ediliyor...'
+              : 'Gönder ✨'}
           </button>
         </form>
       </div>
