@@ -73,6 +73,34 @@ type ReportsData = {
   }>
 }
 
+type ComparisonReportData = {
+  today: {
+    totalRevenue: number
+    completedPayments: number
+    averagePaymentValue: number
+    topSellingProduct: {
+      name: string
+      quantity: number
+      revenue: number
+    } | null
+  }
+  yesterday: {
+    totalRevenue: number
+    completedPayments: number
+    averagePaymentValue: number
+    topSellingProduct: {
+      name: string
+      quantity: number
+      revenue: number
+    } | null
+  }
+  comparison: {
+    revenueDifference: number
+    revenueChangePercentage: number
+    paymentDifference: number
+  }
+}
+
 const API_URL = import.meta.env.VITE_API_URL
 const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL ??
@@ -138,6 +166,9 @@ function getReportPeriodLabel(
 export default function ReportsPage() {
   const [reports, setReports] =
     useState<ReportsData>(INITIAL_REPORTS)
+
+    const [comparisonReport, setComparisonReport] =
+  useState<ComparisonReportData | null>(null)
 
   const [isLoading, setIsLoading] =
     useState(true)
@@ -250,6 +281,22 @@ searchParams.set(
 
      
     setReports(data)
+
+const comparisonResponse = await fetch(
+  `${API_URL}/dashboard/comparison`,
+)
+
+if (!comparisonResponse.ok) {
+  throw new Error(
+    'Karşılaştırma verileri yüklenemedi.',
+  )
+}
+
+const comparisonData =
+  (await comparisonResponse.json()) as ComparisonReportData
+
+setComparisonReport(comparisonData)
+
   } catch (error) {
     console.error(
       'Raporlar alınamadı:',
@@ -343,6 +390,17 @@ const handlePeriodChange = (
       ),
     [reports.topSellingProducts],
   )
+
+  const busiestHours = useMemo(
+  () =>
+    [...reports.revenueChart]
+      .filter((item) => item.revenue > 0)
+      .sort(
+        (a, b) => b.revenue - a.revenue,
+      )
+      .slice(0, 3),
+  [reports.revenueChart],
+)
 
   if (isLoading) {
     return (
@@ -568,6 +626,65 @@ const handlePeriodChange = (
           </small>
           </div>
         </article>
+
+<article
+  className={`report-summary-card comparison-summary-card ${
+    comparisonReport?.comparison.revenueDifference &&
+    comparisonReport.comparison.revenueDifference < 0
+      ? 'negative'
+      : 'positive'
+  }`}
+>
+
+  <div>
+    <span>Düne Göre</span>
+
+   <strong className="comparison-summary-value">
+  {comparisonReport
+    ? `${comparisonReport.comparison.revenueChangePercentage >= 0 ? '↑' : '↓'} %${Math.abs(
+        comparisonReport.comparison.revenueChangePercentage,
+      ).toFixed(1)}`
+    : '-'}
+</strong>
+
+<small className="comparison-summary-difference">
+      {comparisonReport ? (
+        <>
+          {comparisonReport.comparison.revenueDifference >= 0
+            ? '+'
+            : '-'}
+          {formatCurrency(
+            Math.abs(
+              comparisonReport.comparison.revenueDifference,
+            ),
+          )}
+        </>
+      ) : (
+        'Yükleniyor...'
+      )}
+    </small>
+
+{comparisonReport && (
+  <div className="comparison-summary-details">
+    <span>
+      Bugün:{' '}
+      {formatCurrency(
+        comparisonReport.today.totalRevenue,
+      )}
+    </span>
+
+    <span>
+      Dün:{' '}
+      {formatCurrency(
+        comparisonReport.yesterday.totalRevenue,
+      )}
+    </span>
+  </div>
+)}
+
+  </div>
+</article>
+
       </div>
 
       <div className="reports-content-grid">
@@ -723,6 +840,87 @@ const handlePeriodChange = (
           )}
         </article>
       </div>
+
+      {comparisonReport?.today.topSellingProduct && (
+  <article className="panel-card reports-panel featured-product-card">
+    <div className="featured-product-icon">
+      🏆
+    </div>
+
+    <div className="featured-product-content">
+      <p className="eyebrow">
+        GÜNÜN YILDIZI
+      </p>
+
+      <h3>
+        {comparisonReport.today.topSellingProduct.name}
+      </h3>
+
+      <div className="featured-product-stats">
+        <span>
+          {comparisonReport.today.topSellingProduct.quantity}{' '}
+          adet satıldı
+        </span>
+
+        <strong>
+          {formatCurrency(
+            comparisonReport.today.topSellingProduct.revenue,
+          )}
+        </strong>
+      </div>
+    </div>
+  </article>
+)}
+
+<article className="panel-card reports-panel busiest-hours-card">
+  <div className="panel-header">
+    <div>
+      <p className="eyebrow">
+        YOĞUNLUK ANALİZİ
+      </p>
+
+      <h3>En Yoğun Saatler</h3>
+    </div>
+
+    <span className="report-period-badge">
+      {selectedPeriodLabel}
+    </span>
+  </div>
+
+  {busiestHours.length === 0 ? (
+    <div className="reports-empty-state compact">
+      <span>⏰</span>
+
+      <strong>
+        Yoğun saat verisi yok
+      </strong>
+
+      <p>
+        Ödeme alındıkça en yoğun saatler burada görünecek.
+      </p>
+    </div>
+  ) : (
+    <div className="busiest-hours-list">
+      {busiestHours.map((item, index) => (
+        <div
+          className="busiest-hour-item"
+          key={`${item.hour}-${index}`}
+        >
+          <span className="busiest-hour-rank">
+            {index + 1}
+          </span>
+
+          <div>
+            <strong>{item.hour}</strong>
+            <small>
+              {formatCurrency(item.revenue)} ciro
+            </small>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
+</article>
 
       <article className="panel-card reports-panel top-products-panel">
         <div className="panel-header">
